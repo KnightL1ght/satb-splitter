@@ -58,11 +58,11 @@ def render_icon_pixmap(size: int = 256) -> QPixmap:
     rect = QRectF(pad, pad, s - 2 * pad, s - 2 * pad)
     radius = s * 0.23
 
-    # 1. Deep studio indigo -> royal blue -> violet squircle background
+    # 1. Ink-to-wine squircle, matching the concert-desk masthead
     bg_grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    bg_grad.setColorAt(0.0, QColor("#1e1b4b"))
-    bg_grad.setColorAt(0.52, QColor("#2563eb"))
-    bg_grad.setColorAt(1.0, QColor("#7c3aed"))
+    bg_grad.setColorAt(0.0, QColor("#4a2430"))
+    bg_grad.setColorAt(0.55, QColor("#7a2433"))
+    bg_grad.setColorAt(1.0, QColor("#24181c"))
 
     squircle = QPainterPath()
     squircle.addRoundedRect(rect, radius, radius)
@@ -78,8 +78,8 @@ def render_icon_pixmap(size: int = 256) -> QPixmap:
     glow.setColorAt(1.0, QColor(255, 255, 255, 0))
     p.fillPath(squircle, glow)
 
-    # 3. Crisp inner border
-    border_pen = QPen(QColor(255, 255, 255, 72), max(1.0, s * 0.022))
+    # 3. Champagne inner border
+    border_pen = QPen(QColor(231, 200, 154, 170), max(1.0, s * 0.02))
     p.setPen(border_pen)
     p.drawRoundedRect(rect.adjusted(s * 0.01, s * 0.01, -s * 0.01, -s * 0.01), radius * 0.96, radius * 0.96)
 
@@ -90,7 +90,7 @@ def render_icon_pixmap(size: int = 256) -> QPixmap:
     staff_height = rect.height() * 0.36
     line_gap = staff_height / 4.0
 
-    staff_pen = QPen(QColor(255, 255, 255, 78), max(1.0, s * 0.014))
+    staff_pen = QPen(QColor(255, 246, 230, 96), max(1.0, s * 0.014))
     staff_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     p.setPen(staff_pen)
     for i in range(5):
@@ -98,7 +98,7 @@ def render_icon_pixmap(size: int = 256) -> QPixmap:
         p.drawLine(QPointF(staff_left, y), QPointF(staff_right, y))
 
     # Left & right barlines on the staff
-    bar_pen = QPen(QColor(255, 255, 255, 115), max(1.0, s * 0.018))
+    bar_pen = QPen(QColor(231, 200, 154, 160), max(1.0, s * 0.018))
     p.setPen(bar_pen)
     p.drawLine(QPointF(staff_left, staff_top), QPointF(staff_left, staff_top + staff_height))
     p.drawLine(QPointF(staff_right, staff_top), QPointF(staff_right, staff_top + staff_height))
@@ -154,7 +154,8 @@ def render_icon_pixmap(size: int = 256) -> QPixmap:
         pill_w = (total_w - 3 * gap) / 4.0
         pill_r = pill_h * 0.34
 
-        font = QFont("Segoe UI", 1)
+        font = QFont()
+        font.setFamilies(["Segoe UI", "Liberation Sans", "Noto Sans", "DejaVu Sans"])
         font.setPixelSize(max(7, int(round(pill_h * 0.66))))
         font.setWeight(QFont.Weight.Black)
         p.setFont(font)

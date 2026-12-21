@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -21,7 +21,13 @@ from PySide6.QtWidgets import (
 )
 
 from satb_splitter.gui.icon import create_app_icon
+from satb_splitter.gui.styles import get_theme_colors
 from satb_splitter.model.config import DivisiChoice
+
+
+def _active_theme() -> str:
+    raw = str(QSettings("SATBSplitter", "SATB Splitter").value("theme", "light") or "light")
+    return "dark" if raw.strip().lower() == "dark" else "light"
 
 
 def _choice_key(ch: DivisiChoice) -> str:
@@ -94,7 +100,7 @@ class DivisiResolverDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Resolve 3-Note Chords · SATB Splitter")
         self.setWindowIcon(create_app_icon())
-        self.resize(1060, 580)
+        self.resize(1120, 620)
         self.setMinimumSize(820, 440)
 
         self._choices = list(choices)
@@ -107,36 +113,32 @@ class DivisiResolverDialog(QDialog):
         self._visible_indices: list[int] = []
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 14, 14, 14)
+        root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
-        # ---- Studio Header Card with Summary Badges ----
+        # ---- Header card with summary badges ----
         header_card = QFrame()
         header_card.setObjectName("card")
         hl = QVBoxLayout(header_card)
-        hl.setContentsMargins(14, 12, 14, 12)
+        hl.setContentsMargins(16, 14, 16, 14)
         hl.setSpacing(10)
 
-        top_row = QHBoxLayout()
-        title_col = QVBoxLayout()
-        title_col.setSpacing(2)
         title_lbl = QLabel("3+ Note Chord & Divisi Resolver")
-        title_lbl.setStyleSheet("font-size: 15px; font-weight: 700;")
+        title_lbl.setObjectName("dialogTitle")
         sub_lbl = QLabel(
-            "Default routing keeps 1 monophonic line per voice using stem & voice-leading cues. "
-            "Override individual chords or apply a rule across an entire staff pair."
+            "Each voice stays a single line. Stem direction and voice-leading choose the default. "
+            "Override one chord, or apply the same decision to a whole staff pair."
         )
         sub_lbl.setObjectName("muted")
         sub_lbl.setWordWrap(True)
-        title_col.addWidget(title_lbl)
-        title_col.addWidget(sub_lbl)
-        top_row.addLayout(title_col, stretch=1)
+        hl.addWidget(title_lbl)
+        hl.addWidget(sub_lbl)
 
         ambig_count = sum(1 for c in self._choices if c.ambiguous)
         conf_count = len(self._choices) - ambig_count
 
         badges_row = QHBoxLayout()
-        badges_row.setSpacing(6)
+        badges_row.setSpacing(8)
         self.badge_total = QLabel(f"Total Chords: {len(self._choices)}")
         self.badge_total.setObjectName("countPill")
         self.badge_ambig = QLabel(f"Ambiguous: {ambig_count}")
@@ -150,8 +152,8 @@ class DivisiResolverDialog(QDialog):
         badges_row.addWidget(self.badge_ambig)
         badges_row.addWidget(self.badge_conf)
         badges_row.addWidget(self.badge_overrides)
-        top_row.addLayout(badges_row)
-        hl.addLayout(top_row)
+        badges_row.addStretch(1)
+        hl.addLayout(badges_row)
 
         # Filter & search bar inside header card
         filter_row = QHBoxLayout()
@@ -186,12 +188,16 @@ class DivisiResolverDialog(QDialog):
         hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        self.table.setColumnWidth(5, 280)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         root.addWidget(self.table, stretch=1)
 
         # ---- Footer Action Bar ----
         btns = QHBoxLayout()
         btns.setSpacing(8)
+        btns.setContentsMargins(0, 2, 0, 0)
         self.btn_apply_staff = QPushButton("Apply current row's choice to same staff")
         self.btn_apply_staff.setToolTip(
             "Copy the selected row's decision to all 3+ note chords on the same staff pair"
@@ -260,7 +266,7 @@ class DivisiResolverDialog(QDialog):
         for row, ch_idx in enumerate(self._visible_indices):
             ch = self._choices[ch_idx]
             key = _choice_key(ch)
-            self.table.setRowHeight(row, 38)
+            self.table.setRowHeight(row, 42)
 
             loc = f"m{ch.measure}"
             if ch.source_page and ch.source_measure:
@@ -287,14 +293,13 @@ class DivisiResolverDialog(QDialog):
             for col, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                item.setToolTip(text)
                 if col in (0, 2):
                     item.setFont(bold_font)
                 elif col == 4:
                     item.setFont(bold_font)
-                    if ch.ambiguous:
-                        item.setForeground(QColor("#d97706"))
-                    else:
-                        item.setForeground(QColor("#16a34a"))
+                    tone = get_theme_colors(_active_theme())
+                    item.setForeground(QColor(tone["warning"] if ch.ambiguous else tone["success"]))
                 self.table.setItem(row, col, item)
 
             combo = QComboBox()

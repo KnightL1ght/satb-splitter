@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QStackedWidget,
@@ -53,12 +54,12 @@ ORG = "SATBSplitter"
 SUPPORTED_EXTS = {".pdf", ".musicxml", ".xml", ".mxl"} | set(IMAGE_EXTS)
 
 VOICE_COLORS = {
-    "SATB": "#3b82f6",
-    "Soprano": "#8b5cf6",
-    "Alto": "#ec4899",
-    "Tenor": "#14b8a6",
-    "Bass": "#6366f1",
-    "Review": "#d97706",
+    "SATB": "#d46b84",
+    "Soprano": "#a78bfa",
+    "Alto": "#f472b6",
+    "Tenor": "#2dd4bf",
+    "Bass": "#818cf8",
+    "Review": "#f59e0b",
 }
 
 
@@ -68,6 +69,15 @@ def _hex_to_rgba(hex_color: str, alpha: float) -> str:
         return f"rgba(59, 130, 246, {alpha})"
     r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
     return f"rgba({r}, {g}, {b}, {alpha})"
+
+
+def _set_drag_active(widget, active: bool) -> None:
+    widget.setProperty("dragging", active)
+    style = widget.style()
+    if style is not None:
+        style.unpolish(widget)
+        style.polish(widget)
+    widget.update()
 
 
 class DropList(QListWidget):
@@ -84,6 +94,7 @@ class DropList(QListWidget):
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
+            _set_drag_active(self, True)
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
@@ -94,7 +105,12 @@ class DropList(QListWidget):
         else:
             super().dragMoveEvent(event)
 
+    def dragLeaveEvent(self, event) -> None:
+        _set_drag_active(self, False)
+        super().dragLeaveEvent(event)
+
     def dropEvent(self, event: QDropEvent) -> None:
+        _set_drag_active(self, False)
         paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.toLocalFile()]
         if paths:
             self._on_paths(paths)
@@ -109,27 +125,27 @@ class DropZoneFrame(QFrame):
         self.setObjectName("dropZone")
         self._on_paths = on_paths
         self.setAcceptDrops(True)
-        self.setMinimumHeight(125)
+        self.setMinimumHeight(156)
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(6)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(8)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         icon_lbl = QLabel()
-        icon_lbl.setPixmap(render_icon_pixmap(32))
+        icon_lbl.setPixmap(render_icon_pixmap(42))
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(icon_lbl)
 
-        title = QLabel("Drop PDF, Photos, or MusicXML Scores")
+        title = QLabel("Drop scores to begin")
+        title.setObjectName("dropTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet("font-weight: 700; font-size: 13px; background: transparent;")
         lay.addWidget(title)
 
         sub = QLabel(
-            "PDFs & photos (.png/.jpg/.webp/.tif) run per-page OMR  ·  MusicXML (.musicxml / .mxl / .xml) splits directly"
+            "PDFs and sheet photos run per-page OMR. MusicXML splits straight into Soprano, Alto, Tenor, and Bass."
         )
-        sub.setObjectName("muted")
+        sub.setObjectName("dropSub")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sub.setWordWrap(True)
         lay.addWidget(sub)
@@ -150,6 +166,7 @@ class DropZoneFrame(QFrame):
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         if event.mimeData().hasUrls():
+            _set_drag_active(self, True)
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
@@ -160,7 +177,12 @@ class DropZoneFrame(QFrame):
         else:
             super().dragMoveEvent(event)
 
+    def dragLeaveEvent(self, event) -> None:
+        _set_drag_active(self, False)
+        super().dragLeaveEvent(event)
+
     def dropEvent(self, event: QDropEvent) -> None:
+        _set_drag_active(self, False)
         paths = [Path(u.toLocalFile()) for u in event.mimeData().urls() if u.toLocalFile()]
         if paths:
             self._on_paths(paths)
@@ -173,30 +195,51 @@ def _card() -> QFrame:
     return f
 
 
+def _empty_state(title: str, body: str) -> QWidget:
+    """Centered empty-state panel used by the voice and MP3 stacks."""
+    wrap = QWidget()
+    lay = QVBoxLayout(wrap)
+    lay.setContentsMargins(28, 20, 28, 20)
+    lay.setSpacing(8)
+    lay.addStretch(1)
+    heading = QLabel(title)
+    heading.setObjectName("emptyTitle")
+    heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    heading.setWordWrap(True)
+    copy = QLabel(body)
+    copy.setObjectName("muted")
+    copy.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    copy.setWordWrap(True)
+    copy.setMaximumWidth(460)
+    row = QHBoxLayout()
+    row.addStretch(1)
+    row.addWidget(copy)
+    row.addStretch(1)
+    lay.addWidget(heading)
+    lay.addLayout(row)
+    lay.addStretch(1)
+    return wrap
+
+
 def _kpi_card(title: str, initial_value: str, subtitle: str, accent: str) -> tuple[QFrame, QLabel, QLabel]:
     card = QFrame()
     card.setObjectName("kpiCard")
     col = QVBoxLayout(card)
-    col.setContentsMargins(12, 10, 12, 10)
+    col.setContentsMargins(16, 12, 16, 12)
     col.setSpacing(2)
 
-    head = QHBoxLayout()
-    head.setContentsMargins(0, 0, 0, 0)
-    head.setSpacing(6)
-    dot = QFrame()
-    dot.setFixedSize(6, 6)
-    dot.setStyleSheet(f"background: {accent}; border-radius: 3px;")
-    t_lbl = QLabel(title)
+    bar = QFrame()
+    bar.setFixedSize(28, 3)
+    bar.setStyleSheet(f"background: {accent}; border: none; border-radius: 2px;")
+    t_lbl = QLabel(title.upper())
     t_lbl.setObjectName("kpiTitle")
-    head.addWidget(dot)
-    head.addWidget(t_lbl)
-    head.addStretch()
-
     v_lbl = QLabel(initial_value)
     v_lbl.setObjectName("kpiValue")
     s_lbl = QLabel(subtitle)
     s_lbl.setObjectName("kpiSub")
-    col.addLayout(head)
+    col.addWidget(bar)
+    col.addSpacing(6)
+    col.addWidget(t_lbl)
     col.addWidget(v_lbl)
     col.addWidget(s_lbl)
     return card, v_lbl, s_lbl
@@ -221,17 +264,18 @@ def _row_widget(
     *,
     badge: str = "",
     status: str = "",
+    row_width: int = 0,
 ) -> QWidget:
-    """Studio two-line card row with thin left accent bar and optional format/voice pill."""
+    """Two-line queue row. Long names ellipsize so the status stays fully visible."""
     w = QWidget()
     w.setStyleSheet("background: transparent;")
     outer = QHBoxLayout(w)
-    outer.setContentsMargins(8, 6, 10, 6)
-    outer.setSpacing(9)
+    outer.setContentsMargins(10, 8, 12, 8)
+    outer.setSpacing(10)
 
     bar = QFrame()
-    bar.setFixedWidth(3)
-    bar.setStyleSheet(f"background: {accent}; border-radius: 1.5px;")
+    bar.setFixedWidth(4)
+    bar.setStyleSheet(f"background: {accent}; border: none; border-radius: 2px;")
     outer.addWidget(bar)
 
     body = QVBoxLayout()
@@ -242,23 +286,30 @@ def _row_widget(
     top_row.setContentsMargins(0, 0, 0, 0)
     top_row.setSpacing(7)
 
+    b_lbl = None
     if badge:
         b_lbl = QLabel(badge)
         b_lbl.setStyleSheet(
             f"background: {_hex_to_rgba(accent, 0.14)}; color: {accent}; "
-            "font-weight: 700; font-size: 10px; padding: 2px 6px; border-radius: 4px;"
+            f"border: 1px solid {_hex_to_rgba(accent, 0.28)}; "
+            "font-weight: 700; font-size: 10px; padding: 2px 7px; border-radius: 999px;"
         )
+        b_lbl.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         top_row.addWidget(b_lbl)
 
     t = QLabel(title)
-    t.setStyleSheet("font-weight: 600; font-size: 12.5px; background: transparent;")
+    t.setStyleSheet("font-weight: 600; font-size: 13px; background: transparent;")
     t.setWordWrap(False)
+    t.setMinimumWidth(0)
+    t.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     top_row.addWidget(t, stretch=1)
 
+    st_lbl = None
     if status:
         st_lbl = QLabel(status)
         st_lbl.setObjectName("muted")
         st_lbl.setStyleSheet("font-size: 11px; font-weight: 600; background: transparent;")
+        st_lbl.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         top_row.addWidget(st_lbl)
 
     body.addLayout(top_row)
@@ -266,11 +317,30 @@ def _row_widget(
     s = QLabel(subtitle)
     s.setObjectName("muted")
     s.setStyleSheet("font-size: 11px; background: transparent;")
-    s.setWordWrap(True)
+    s.setWordWrap(False)
+    s.setMinimumWidth(0)
+    s.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     body.addWidget(s)
 
+    if row_width > 0:
+        status_w = (st_lbl.sizeHint().width() + 12) if st_lbl is not None else 0
+        badge_w = (b_lbl.sizeHint().width() + 12) if b_lbl is not None else 0
+        title_w = max(row_width - (46 + badge_w + status_w), 72)
+        shown = t.fontMetrics().elidedText(title, Qt.TextElideMode.ElideMiddle, title_w)
+        t.setText(shown)
+        if shown != title:
+            t.setToolTip(title)
+        sub_w = max(row_width - 46, 72)
+        shown_sub = s.fontMetrics().elidedText(subtitle, Qt.TextElideMode.ElideMiddle, sub_w)
+        s.setText(shown_sub)
+        if shown_sub != subtitle:
+            s.setToolTip(subtitle)
+
     outer.addLayout(body, stretch=1)
-    w.setMinimumHeight(46)
+    w.setMinimumWidth(0)
+    w.setMinimumHeight(52)
+    if row_width > 0:
+        w.setMaximumWidth(row_width)
     w.adjustSize()
     return w
 
@@ -289,9 +359,9 @@ def _add_row(
     item = QListWidgetItem()
     item.setData(Qt.ItemDataRole.UserRole, data)
     item.setToolTip(data)
-    w = _row_widget(title, subtitle, accent, badge=badge, status=status)
-    width = max(listw.viewport().width() - 24, 240)
-    item.setSizeHint(QSize(width, max(w.sizeHint().height(), 48)))
+    width = max(listw.viewport().width() - 28, 220)
+    w = _row_widget(title, subtitle, accent, badge=badge, status=status, row_width=width)
+    item.setSizeHint(QSize(width, max(w.sizeHint().height(), 54)))
     if insert_at is None:
         listw.addItem(item)
     else:
@@ -305,8 +375,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(create_app_icon())
-        self.resize(1240, 840)
-        self.setMinimumSize(920, 640)
+        self.resize(1280, 860)
+        self.setMinimumSize(1100, 680)
         self.settings = QSettings(ORG, APP_NAME)
         self._thread: QThread | None = None
         self._worker: PipelineWorker | None = None
@@ -376,19 +446,19 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(12, 12, 12, 12)
-        outer.setSpacing(12)
+        outer.setContentsMargins(16, 12, 16, 12)
+        outer.setSpacing(14)
 
         # ---- Top Command Bar ----
         hero = QFrame()
         hero.setObjectName("hero")
         hero_l = QHBoxLayout(hero)
-        hero_l.setContentsMargins(14, 10, 14, 10)
+        hero_l.setContentsMargins(16, 12, 14, 12)
         hero_l.setSpacing(12)
 
         emblem = QLabel()
-        emblem.setPixmap(render_icon_pixmap(32))
-        emblem.setFixedSize(36, 36)
+        emblem.setPixmap(render_icon_pixmap(40))
+        emblem.setFixedSize(44, 44)
         emblem.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hero_l.addWidget(emblem)
 
@@ -406,35 +476,37 @@ class MainWindow(QMainWindow):
 
         pills_row = QHBoxLayout()
         pills_row.setSpacing(6)
-        self.hero_av_pill = QLabel("● Audiveris")
+        self.hero_av_pill = QLabel("Audiveris")
         self.hero_av_pill.setObjectName("heroPillOk")
-        self.hero_ms_pill = QLabel("● MuseScore")
+        self.hero_ms_pill = QLabel("MuseScore")
         self.hero_ms_pill.setObjectName("heroPillInfo")
-        self.hero_queue_pill = QLabel("Queue: 0 scores")
+        self.hero_queue_pill = QLabel("Queue · 0")
         self.hero_queue_pill.setObjectName("heroPillInfo")
+        for pill in (self.hero_av_pill, self.hero_ms_pill, self.hero_queue_pill):
+            pill.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         pills_row.addWidget(self.hero_av_pill)
         pills_row.addWidget(self.hero_ms_pill)
         pills_row.addWidget(self.hero_queue_pill)
         hero_l.addLayout(pills_row)
 
         self.btn_theme = QPushButton("Dark Mode")
-        self.btn_theme.setObjectName("ghost")
-        self.btn_theme.setMinimumHeight(32)
+        self.btn_theme.setObjectName("heroGhost")
+        self.btn_theme.setMinimumHeight(34)
         self.btn_theme.setToolTip("Switch between Studio Light and Studio Dark themes (Ctrl+T)")
         self.btn_theme.clicked.connect(self.toggle_theme)
         hero_l.addWidget(self.btn_theme)
 
         self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.setObjectName("danger")
-        self.btn_cancel.setMinimumHeight(32)
+        self.btn_cancel.setObjectName("heroDanger")
+        self.btn_cancel.setMinimumHeight(34)
         self.btn_cancel.clicked.connect(self.cancel_pipeline)
         self.btn_cancel.setVisible(False)
         hero_l.addWidget(self.btn_cancel)
 
         self.btn_run = QPushButton("Convert && Split")
-        self.btn_run.setObjectName("primary")
-        self.btn_run.setMinimumHeight(34)
-        self.btn_run.setMinimumWidth(142)
+        self.btn_run.setObjectName("heroPrimary")
+        self.btn_run.setMinimumHeight(36)
+        self.btn_run.setMinimumWidth(148)
         self.btn_run.setToolTip("Run OMR (for PDFs) and split queued scores into SATB + 4 voice parts")
         self.btn_run.clicked.connect(self.start_pipeline)
         hero_l.addWidget(self.btn_run)
@@ -449,13 +521,13 @@ class MainWindow(QMainWindow):
         left = QWidget()
         left_l = QVBoxLayout(left)
         left_l.setContentsMargins(0, 0, 0, 0)
-        left_l.setSpacing(12)
+        left_l.setSpacing(14)
 
         files_card = _card()
         self._cards.append(files_card)
         fl = QVBoxLayout(files_card)
-        fl.setContentsMargins(14, 12, 14, 12)
-        fl.setSpacing(8)
+        fl.setContentsMargins(14, 14, 14, 14)
+        fl.setSpacing(10)
         files_head = QHBoxLayout()
         files_head.addWidget(self._section("Input Scores"))
         self.file_count_label = QLabel("0 files")
@@ -479,29 +551,25 @@ class MainWindow(QMainWindow):
         file_btns = QHBoxLayout()
         file_btns.setSpacing(5)
         self.btn_add = QPushButton("Add Files…")
-        self.btn_add.setStyleSheet("padding: 4px 9px;")
         self.btn_add.setToolTip("Add PDF, sheet photo, or MusicXML files to the queue (Ctrl+O)")
         self.btn_add.clicked.connect(self.browse_files)
         self.btn_add_folder = QPushButton("Add Folder…")
-        self.btn_add_folder.setStyleSheet("padding: 4px 9px;")
         self.btn_add_folder.setToolTip("Add all PDF, image, and MusicXML scores from a folder (Ctrl+Shift+O)")
         self.btn_add_folder.clicked.connect(self.browse_input_folder)
         self.btn_move_up = QPushButton("↑")
-        self.btn_move_up.setFixedWidth(28)
-        self.btn_move_up.setStyleSheet("padding: 4px 0px;")
+        self.btn_move_up.setObjectName("nudge")
+        self.btn_move_up.setFixedWidth(34)
         self.btn_move_up.setToolTip("Move selected item up (reorder multi-page photo sheets)")
         self.btn_move_up.clicked.connect(self.move_selected_up)
         self.btn_move_down = QPushButton("↓")
-        self.btn_move_down.setFixedWidth(28)
-        self.btn_move_down.setStyleSheet("padding: 4px 0px;")
+        self.btn_move_down.setObjectName("nudge")
+        self.btn_move_down.setFixedWidth(34)
         self.btn_move_down.setToolTip("Move selected item down (reorder multi-page photo sheets)")
         self.btn_move_down.clicked.connect(self.move_selected_down)
         self.btn_remove = QPushButton("Remove")
-        self.btn_remove.setStyleSheet("padding: 4px 9px;")
         self.btn_remove.setToolTip("Remove selected items from the queue")
         self.btn_remove.clicked.connect(self.remove_selected)
         self.btn_clear = QPushButton("Clear")
-        self.btn_clear.setStyleSheet("padding: 4px 9px;")
         self.btn_clear.setToolTip("Clear the entire input queue")
         self.btn_clear.clicked.connect(self.clear_files)
         file_btns.addWidget(self.btn_add)
@@ -517,13 +585,13 @@ class MainWindow(QMainWindow):
         opts = _card()
         self._cards.append(opts)
         ol = QVBoxLayout(opts)
-        ol.setContentsMargins(14, 12, 14, 12)
-        ol.setSpacing(6)
+        ol.setContentsMargins(14, 14, 14, 14)
+        ol.setSpacing(8)
         ol.addWidget(self._section("Pipeline Options"))
 
         form = QFormLayout()
-        form.setVerticalSpacing(6)
-        form.setHorizontalSpacing(10)
+        form.setVerticalSpacing(8)
+        form.setHorizontalSpacing(12)
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
@@ -643,7 +711,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setTextVisible(False)
-        self.progress.setFixedHeight(6)
+        self.progress.setFixedHeight(8)
         self.progress.setVisible(False)
         left_l.addWidget(self.progress)
 
@@ -651,7 +719,7 @@ class MainWindow(QMainWindow):
         right = QWidget()
         right_l = QVBoxLayout(right)
         right_l.setContentsMargins(0, 0, 0, 0)
-        right_l.setSpacing(12)
+        right_l.setSpacing(14)
 
         # Unified Metrics Strip
         metrics_bar = QFrame()
@@ -684,7 +752,7 @@ class MainWindow(QMainWindow):
         right_card = _card()
         self._cards.append(right_card)
         rc = QVBoxLayout(right_card)
-        rc.setContentsMargins(12, 10, 12, 12)
+        rc.setContentsMargins(14, 8, 14, 14)
         self.tabs = QTabWidget()
 
         # ---- Tab 0: Pipeline Log ----
@@ -695,7 +763,7 @@ class MainWindow(QMainWindow):
 
         log_bar = QHBoxLayout()
         self.step_label = QLabel("Ready — add PDF, sheet photos, or MusicXML files to start.")
-        self.step_label.setObjectName("muted")
+        self.step_label.setObjectName("stepLabel")
         self.btn_copy_log = QPushButton("Copy Log")
         self.btn_copy_log.setObjectName("subtle")
         self.btn_copy_log.clicked.connect(self._copy_log)
@@ -710,7 +778,9 @@ class MainWindow(QMainWindow):
         self.log_view = QPlainTextEdit()
         self.log_view.setObjectName("logConsole")
         self.log_view.setReadOnly(True)
-        self.log_view.setPlaceholderText("Pipeline log will appear here…")
+        self.log_view.setPlaceholderText(
+            "Progress, page status, and warnings will appear here."
+        )
         log_l.addWidget(self.log_view, stretch=1)
         self.tabs.addTab(log_tab, "Log")
 
@@ -725,12 +795,11 @@ class MainWindow(QMainWindow):
         results_l.addWidget(hint)
 
         self.result_stack = QStackedWidget()
-        empty_res = QLabel(
-            "Voice files will appear here after a successful split.\n"
-            "Combined SATB (.musicxml & .mscz) plus separate Soprano, Alto, Tenor, Bass parts."
+        empty_res = _empty_state(
+            "No voice files yet",
+            "After a successful split you will see the combined SATB score, "
+            "the MuseScore file, and separate Soprano, Alto, Tenor, and Bass parts.",
         )
-        empty_res.setObjectName("muted")
-        empty_res.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.results_list = QListWidget()
         self.results_list.setSpacing(4)
         self.results_list.setUniformItemSizes(False)
@@ -783,8 +852,11 @@ class MainWindow(QMainWindow):
         flags_l.addLayout(flags_bar)
 
         self.flags_view = QPlainTextEdit()
+        self.flags_view.setObjectName("monoPane")
         self.flags_view.setReadOnly(True)
-        self.flags_view.setPlaceholderText("Review flags (ambiguous measures) appear here.")
+        self.flags_view.setPlaceholderText(
+            "Review flags appear here after a split. Filter by measure, reason, or keyword."
+        )
         flags_l.addWidget(self.flags_view, stretch=1)
         self.tabs.addTab(flags_tab, "Review Flags")
 
@@ -810,6 +882,13 @@ class MainWindow(QMainWindow):
         voices_lbl.setObjectName("muted")
         voices_row.addWidget(voices_lbl)
         self.mp3_voice_checks: dict[str, QCheckBox] = {}
+        voice_ids = {
+            "Soprano": "voiceSoprano",
+            "Alto": "voiceAlto",
+            "Tenor": "voiceTenor",
+            "Bass": "voiceBass",
+            "SATB": "voiceSatb",
+        }
         for role, label, default_checked in [
             ("Soprano", "Soprano", True),
             ("Alto", "Alto", True),
@@ -818,6 +897,7 @@ class MainWindow(QMainWindow):
             ("SATB", "SATB (Full)", False),
         ]:
             chk = QCheckBox(label)
+            chk.setObjectName(voice_ids[role])
             chk.setChecked(default_checked)
             self.mp3_voice_checks[role] = chk
             voices_row.addWidget(chk)
@@ -832,6 +912,8 @@ class MainWindow(QMainWindow):
         self.mp3_bitrate_combo.addItem("192 kbps (Recommended)", 192)
         self.mp3_bitrate_combo.addItem("128 kbps", 128)
         self.mp3_bitrate_combo.addItem("320 kbps", 320)
+        self.mp3_bitrate_combo.setMinimumContentsLength(18)
+        self.mp3_bitrate_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.mp3_bitrate_combo.setToolTip("MP3 audio bitrate passed to MuseScore 4")
 
         tempo_lbl = QLabel("Tempo:")
@@ -861,33 +943,37 @@ class MainWindow(QMainWindow):
 
         opts_row.addWidget(br_lbl)
         opts_row.addWidget(self.mp3_bitrate_combo)
+        opts_row.addSpacing(8)
         opts_row.addWidget(tempo_lbl)
         opts_row.addWidget(self.mp3_tempo_spin)
         opts_row.addStretch()
-        opts_row.addWidget(self.btn_mp3_load)
-        opts_row.addWidget(self.btn_export_mp3)
-        opts_row.addWidget(self.btn_mp3_cancel)
         mp3_l.addLayout(opts_row)
 
+        mp3_actions = QHBoxLayout()
+        mp3_actions.setSpacing(8)
+        mp3_actions.addStretch()
+        mp3_actions.addWidget(self.btn_mp3_load)
+        mp3_actions.addWidget(self.btn_export_mp3)
+        mp3_actions.addWidget(self.btn_mp3_cancel)
+        mp3_l.addLayout(mp3_actions)
+
         self.mp3_step_label = QLabel("Run Convert & Split or click Load Voices… to select MusicXML files.")
-        self.mp3_step_label.setObjectName("muted")
+        self.mp3_step_label.setObjectName("stepLabel")
         mp3_l.addWidget(self.mp3_step_label)
 
         self.mp3_progress = QProgressBar()
         self.mp3_progress.setRange(0, 0)
         self.mp3_progress.setTextVisible(False)
-        self.mp3_progress.setFixedHeight(6)
+        self.mp3_progress.setFixedHeight(8)
         self.mp3_progress.setVisible(False)
         mp3_l.addWidget(self.mp3_progress)
 
         self.mp3_stack = QStackedWidget()
-        empty_mp3 = QLabel(
-            "Grand Piano MP3 tracks will appear here after export.\n"
-            "Every part is rewritten to Acoustic Grand Piano (MIDI program 1) without modifying your MusicXML files."
+        empty_mp3 = _empty_state(
+            "No practice tracks yet",
+            "Grand Piano MP3s appear here after export. Each part is rewritten to "
+            "Acoustic Grand Piano (MIDI program 1) without changing your MusicXML files.",
         )
-        empty_mp3.setObjectName("muted")
-        empty_mp3.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_mp3.setWordWrap(True)
 
         self.mp3_list = QListWidget()
         self.mp3_list.setSpacing(4)
@@ -1063,11 +1149,12 @@ class MainWindow(QMainWindow):
             self.audiveris_status.setText(f"● Audiveris ready · {found.name} ({parent_tag})")
             self.audiveris_status.setToolTip(str(found))
             self.audiveris_status.setStyleSheet(
-                f"background: {c['surface_2']}; color: {c['success']}; "
-                f"border: 1px solid {c['border']}; border-radius: 5px; "
-                "padding: 4px 8px; font-weight: 600; font-size: 11px;"
+                f"background: {c['success_soft']}; color: {c['success']}; "
+                f"border: 1px solid {c['success_border']}; border-radius: 8px; "
+                "padding: 6px 10px; font-weight: 600; font-size: 11.5px;"
             )
-            self.hero_av_pill.setText(f"● Audiveris ({parent_tag})")
+            self.hero_av_pill.setText("Audiveris ready")
+            self.hero_av_pill.setToolTip(f"{found.name}  ·  {found}")
             self.hero_av_pill.setObjectName("heroPillOk")
         else:
             self.audiveris_status.setText(
@@ -1076,33 +1163,40 @@ class MainWindow(QMainWindow):
             self.audiveris_status.setToolTip("")
             self.audiveris_status.setStyleSheet(
                 f"background: {c['danger_soft']}; color: {c['danger']}; "
-                f"border: 1px solid {c['danger_border']}; border-radius: 5px; "
-                "padding: 4px 8px; font-weight: 600; font-size: 11px;"
+                f"border: 1px solid {c['danger_border']}; border-radius: 8px; "
+                "padding: 6px 10px; font-weight: 600; font-size: 11.5px;"
             )
-            self.hero_av_pill.setText("○ Audiveris Missing")
+            self.hero_av_pill.setText("Audiveris missing")
+            self.hero_av_pill.setToolTip(
+                "Audiveris was not found. MusicXML splitting still works."
+            )
             self.hero_av_pill.setObjectName("heroPillWarn")
         self._repolish(self.hero_av_pill)
 
         ms = self._find_musescore()
         if ms:
-            self.hero_ms_pill.setText("● MuseScore 4 Ready")
+            self.hero_ms_pill.setText("MuseScore ready")
+            self.hero_ms_pill.setToolTip(str(ms))
             self.hero_ms_pill.setObjectName("heroPillOk")
             self.mp3_ms_badge.setText("● MuseScore 4 Ready")
             self.mp3_ms_badge.setObjectName("statusPillOk")
             self.mp3_ms_badge.setStyleSheet(
                 f"background: {c['success_soft']}; color: {c['success']}; "
-                f"border: 1px solid {c['success_border']}; border-radius: 5px; "
-                "padding: 3px 8px; font-weight: 600; font-size: 11px;"
+                f"border: 1px solid {c['success_border']}; border-radius: 999px; "
+                "padding: 4px 10px; font-weight: 600; font-size: 11px;"
             )
         else:
-            self.hero_ms_pill.setText("○ MuseScore Not Found")
+            self.hero_ms_pill.setText("MuseScore missing")
+            self.hero_ms_pill.setToolTip(
+                "MuseScore 4 was not found. MSCZ and MP3 export need it; MusicXML parts still export."
+            )
             self.hero_ms_pill.setObjectName("heroPillInfo")
             self.mp3_ms_badge.setText("○ MuseScore 4 Required")
             self.mp3_ms_badge.setObjectName("statusPillWarn")
             self.mp3_ms_badge.setStyleSheet(
                 f"background: {c['warning_soft']}; color: {c['warning']}; "
-                f"border: 1px solid {c['warning_border']}; border-radius: 5px; "
-                "padding: 3px 8px; font-weight: 600; font-size: 11px;"
+                f"border: 1px solid {c['warning_border']}; border-radius: 999px; "
+                "padding: 4px 10px; font-weight: 600; font-size: 11px;"
             )
         self._repolish(self.hero_ms_pill)
 
@@ -1128,7 +1222,7 @@ class MainWindow(QMainWindow):
         is_img = is_image_path(path)
         if is_pdf:
             badge = "PDF · OMR"
-            accent = "#7c3aed"
+            accent = "#c45c74"
             kind = "Per-page OMR + split"
         elif is_img:
             badge = "IMAGE · OMR"
@@ -1175,7 +1269,7 @@ class MainWindow(QMainWindow):
         n = self.file_list.count()
         label = f"{n} file" + ("" if n == 1 else "s")
         self.file_count_label.setText(label)
-        self.hero_queue_pill.setText(f"Queue: {label}")
+        self.hero_queue_pill.setText(f"Queue · {label}")
         self.file_stack.setCurrentIndex(1 if n else 0)
         done_n = len(self._queue_results)
         self.kpi_scores_val.setText(str(done_n if done_n else n))
